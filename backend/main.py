@@ -7,12 +7,13 @@ app = FastAPI(
     version="0.1.0",
 )
 
-# Allow requests from the React + Vite frontend
+# Allow requests from local dev/preview and deployed Vercel frontend
 ALLOWED_ORIGINS = [
-    "http://127.0.0.1:5173",
     "http://localhost:5173",
-    "http://127.0.0.1:4173",
+    "http://127.0.0.1:5173",
     "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    "https://cyberghost-ai.vercel.app",
 ]
 
 app.add_middleware(

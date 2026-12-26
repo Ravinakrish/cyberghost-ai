@@ -1,4 +1,6 @@
-const API_BASE_URL = 'http://127.0.0.1:8000';
+const DEFAULT_API_BASE_URL = 'https://cyberghost-ai.onrender.com';
+const rawBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL;
+export const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
 export interface HealthCheckResponse {
   status: string;
@@ -8,7 +10,7 @@ export interface HealthCheckResponse {
 /**
  * Reusable HTTP GET helper with timeout and error handling.
  */
-export async function apiGet<T>(path: string, timeoutMs = 4000): Promise<T> {
+export async function apiGet<T>(path: string, timeoutMs = 8000): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
