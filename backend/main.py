@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from phishing_scanner import analyze_phishing_url
+from sms_scanner import analyze_sms_message
 
 app = FastAPI(
     title="CyberGhost AI Backend",
@@ -80,4 +81,42 @@ def analyze_phishing(payload: PhishingAnalyzeRequest):
         raise HTTPException(
             status_code=500,
             detail="Unable to complete phishing analysis right now.",
+        ) from exc
+
+
+class SmsAnalyzeRequest(BaseModel):
+    sender: str = Field(default="", max_length=100)
+    message: str = Field(..., min_length=1, max_length=2000)
+
+
+class SmsAnalyzeResponse(BaseModel):
+    id: str
+    sender: str
+    message: str
+    verdict: Literal["Safe", "Spam", "Phishing"]
+    risk: Literal["safe", "low", "medium", "high", "critical"]
+    confidence: int
+    category: Literal[
+        "Financial Scam",
+        "Delivery Fraud",
+        "Prize / Crypto Lure",
+        "Impersonation",
+        "Legitimate",
+    ]
+    triggers: list[str]
+    advice: str
+    scannedAt: str
+
+
+@app.post("/api/sms/analyze", response_model=SmsAnalyzeResponse)
+def analyze_sms(payload: SmsAnalyzeRequest):
+    """Run offline rule-based scam detection on an SMS sender and message."""
+    try:
+        return analyze_sms_message(payload.sender, payload.message)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to complete SMS analysis right now.",
         ) from exc

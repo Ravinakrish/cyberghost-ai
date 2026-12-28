@@ -1,4 +1,4 @@
-import { PhishingScanResult } from '../types/threat';
+import { PhishingScanResult, SmsScanResult } from '../types/threat';
 
 const DEFAULT_API_BASE_URL = 'https://cyberghost-ai.onrender.com';
 const rawBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL;
@@ -140,5 +140,18 @@ export async function analyzePhishingUrl(
   return apiPost<{ url: string }, PhishingScanResult>(
     '/api/phishing/analyze',
     { url }
+  );
+}
+
+/**
+ * Sends an SMS sender and message to the FastAPI backend for rule-based scam analysis.
+ */
+export async function analyzeSmsMessage(
+  sender: string,
+  message: string
+): Promise<SmsScanResult> {
+  return apiPost<{ sender: string; message: string }, SmsScanResult>(
+    '/api/sms/analyze',
+    { sender, message }
   );
 }

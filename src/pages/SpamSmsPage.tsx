@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Info, MessageSquareWarning, Sparkles } from 'lucide-react';
+import { AlertCircle, Info, MessageSquareWarning, Sparkles } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -18,9 +18,9 @@ import {
   SMS_CATEGORY_STATS,
   SMS_PRESETS,
 } from '../data/smsData';
+import { analyzeSmsMessage } from '../services/api';
 import { SmsScanResult } from '../types/threat';
 import { getRiskColor } from '../utils/formatters';
-import { analyzeSmsMock } from '../utils/mockAnalyzers';
 
 /** Highlight matched trigger keywords cleanly inside the SMS preview box */
 function renderHighlightedText(text: string, triggers: string[]): React.ReactNode {
@@ -51,13 +51,34 @@ export function SpamSmsPage() {
     INITIAL_SMS_HISTORY[0]
   );
   const [filter, setFilter] = useState<'All' | SmsScanResult['verdict']>('All');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  const runAnalysis = async (targetSender: string, targetMessage: string) => {
+    const trimmedMessage = targetMessage.trim();
+    if (!trimmedMessage || isAnalyzing) return;
+
+    setIsAnalyzing(true);
+    setScanError(null);
+
+    try {
+      const result = await analyzeSmsMessage(targetSender.trim(), trimmedMessage);
+      setActiveResult(result);
+      setHistory((prev) => [result, ...prev]);
+    } catch (err) {
+      setScanError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to analyze SMS message right now. Please check backend connection.'
+      );
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
 
   const handleAnalyze = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!message.trim()) return;
-    const result = analyzeSmsMock(sender, message);
-    setActiveResult(result);
-    setHistory((prev) => [result, ...prev]);
+    void runAnalysis(sender, message);
   };
 
   const filteredHistory = useMemo(() => {
@@ -83,6 +104,7 @@ export function SpamSmsPage() {
               value={sender}
               onChange={(e) => setSender(e.target.value)}
               placeholder="+1-844-555-0192"
+              disabled={isAnalyzing}
             />
           </div>
           <div className="field">
@@ -93,8 +115,24 @@ export function SpamSmsPage() {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               placeholder="Paste the SMS text you want to evaluate..."
+              disabled={isAnalyzing}
             />
           </div>
+          {scanError && (
+            <div
+              className="advice-callout"
+              role="alert"
+              style={{
+                borderColor: 'rgba(239, 68, 68, 0.35)',
+                background: 'rgba(239, 68, 68, 0.1)',
+              }}
+            >
+              <AlertCircle size={18} style={{ color: '#ef4444', flexShrink: 0 }} />
+              <div>
+                <strong>Scan Failed:</strong> {scanError}
+              </div>
+            </div>
+          )}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, justifyContent: 'space-between', alignItems: 'center' }}>
             <div className="chip-group">
               <span className="text-subtle" style={{ fontSize: '0.78rem' }}>
@@ -105,19 +143,20 @@ export function SpamSmsPage() {
                   key={preset.label}
                   type="button"
                   className="chip"
+                  disabled={isAnalyzing}
                   onClick={() => {
                     setSender(preset.sender);
                     setMessage(preset.message);
-                    setActiveResult(analyzeSmsMock(preset.sender, preset.message));
+                    void runAnalysis(preset.sender, preset.message);
                   }}
                 >
                   {preset.label}
                 </button>
               ))}
             </div>
-            <button type="submit" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary" disabled={isAnalyzing}>
               <Sparkles size={16} />
-              Classify Message
+              {isAnalyzing ? 'Analyzing...' : 'Classify Message'}
             </button>
           </div>
         </form>
@@ -134,7 +173,7 @@ export function SpamSmsPage() {
 
           <div style={{ marginBottom: 16 }}>
             <ProgressBar
-              label="Simulated Scam Confidence"
+              label="Scam Confidence"
               value={activeResult.confidence}
               color={getRiskColor(activeResult.risk)}
             />
