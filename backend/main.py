@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from phishing_scanner import analyze_phishing_url
+from profile_scanner import compare_profiles
 from sms_scanner import analyze_sms_message
 
 app = FastAPI(
@@ -119,4 +120,55 @@ def analyze_sms(payload: SmsAnalyzeRequest):
         raise HTTPException(
             status_code=500,
             detail="Unable to complete SMS analysis right now.",
+        ) from exc
+
+
+class ProfileSnapshotInput(BaseModel):
+    platform: str = Field(default="", max_length=60)
+    handle: str = Field(..., min_length=1, max_length=100)
+    displayName: str = Field(..., min_length=1, max_length=120)
+    bio: str = Field(default="", max_length=1000)
+    followers: int = Field(..., ge=0)
+    following: int = Field(..., ge=0)
+    accountAgeDays: int = Field(..., ge=0)
+
+
+class ProfileCompareRequest(BaseModel):
+    official: ProfileSnapshotInput
+    suspect: ProfileSnapshotInput
+    avatarSimilarity: int | None = Field(default=None, ge=0, le=100)
+
+
+class ProfileCompareResponse(BaseModel):
+    overallScore: int
+    risk: Literal["safe", "low", "medium", "high", "critical"]
+    verdict: Literal[
+        "Likely Authentic",
+        "Needs Review",
+        "High Impersonation Risk",
+    ]
+    handleSimilarity: int
+    nameSimilarity: int
+    bioSimilarity: int
+    avatarSimilarity: int | None = None
+    behaviorRisk: int
+    platformMismatch: bool
+    notes: list[str]
+
+
+@app.post("/api/profile/analyze", response_model=ProfileCompareResponse)
+def analyze_profile(payload: ProfileCompareRequest):
+    """Compare an official reference profile against a suspect profile offline."""
+    try:
+        return compare_profiles(
+            payload.official.model_dump(),
+            payload.suspect.model_dump(),
+            payload.avatarSimilarity,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to complete profile similarity analysis right now.",
         ) from exc

@@ -106,8 +106,9 @@ export interface ProfileComparisonResult {
   handleSimilarity: number;
   nameSimilarity: number;
   bioSimilarity: number;
-  avatarSimilarity: number;
+  avatarSimilarity: number | null;
   behaviorRisk: number;
+  platformMismatch?: boolean;
   notes: string[];
 }
 

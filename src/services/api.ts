@@ -1,4 +1,9 @@
-import { PhishingScanResult, SmsScanResult } from '../types/threat';
+import {
+  PhishingScanResult,
+  ProfileComparisonResult,
+  ProfileSnapshot,
+  SmsScanResult,
+} from '../types/threat';
 
 const DEFAULT_API_BASE_URL = 'https://cyberghost-ai.onrender.com';
 const rawBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || DEFAULT_API_BASE_URL;
@@ -153,5 +158,26 @@ export async function analyzeSmsMessage(
   return apiPost<{ sender: string; message: string }, SmsScanResult>(
     '/api/sms/analyze',
     { sender, message }
+  );
+}
+
+export interface ProfileCompareRequestPayload {
+  official: ProfileSnapshot;
+  suspect: ProfileSnapshot;
+  avatarSimilarity: number | null;
+}
+
+/**
+ * Compares an official reference profile against a suspect profile via the FastAPI backend.
+ * Pass null for avatarSimilarity when no visual estimate is available.
+ */
+export async function compareProfiles(
+  official: ProfileSnapshot,
+  suspect: ProfileSnapshot,
+  avatarSimilarity: number | null = null
+): Promise<ProfileComparisonResult> {
+  return apiPost<ProfileCompareRequestPayload, ProfileComparisonResult>(
+    '/api/profile/analyze',
+    { official, suspect, avatarSimilarity }
   );
 }
