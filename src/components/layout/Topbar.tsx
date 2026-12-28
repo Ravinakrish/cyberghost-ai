@@ -13,7 +13,7 @@ const PAGE_META: Record<string, { title: string; subtitle: string }> = {
   },
   '/phishing': {
     title: 'Phishing URL Detection',
-    subtitle: 'Analyze suspicious links with simulated URL heuristics',
+    subtitle: 'Live URL security analysis.',
   },
   '/spam-sms': {
     title: 'Spam SMS Detection',

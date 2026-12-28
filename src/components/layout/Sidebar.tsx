@@ -77,11 +77,10 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         <div className="sidebar-footer">
           <div className="status-pill">
             <span className="status-dot" />
-            Sample Data Mode
+            Live Backend Connected
           </div>
           <p>
-            Running local simulated detectors. No backend APIs or external data
-            calls are connected yet.
+            Phishing, SMS and Fake Profile analysis use backend APIs.
           </p>
         </div>
       </aside>
