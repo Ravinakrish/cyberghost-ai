@@ -48,10 +48,13 @@ export interface PhishingScanResult {
   verdict: 'Safe' | 'Suspicious' | 'High Risk';
   risk: RiskLevel;
   scannedAt: string;
-  domainAgeDays: number;
+  domainAgeDays: number | null;
   registrar: string;
-  redirects: number;
+  redirects: number | null;
   hasSsl: boolean;
+  sslIssuer?: string | null;
+  sslValidUntil?: string | null;
+  dnsResolved?: boolean;
   signals: UrlCheckSignal[];
 }
 

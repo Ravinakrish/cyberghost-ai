@@ -1,5 +1,10 @@
-from fastapi import FastAPI
+from typing import Literal
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from phishing_scanner import analyze_phishing_url
 
 app = FastAPI(
     title="CyberGhost AI Backend",
@@ -11,11 +16,14 @@ app = FastAPI(
 ALLOWED_ORIGINS = [
     "http://localhost:5173",
     "http://127.0.0.1:5173",
+    "http://localhost:5174",
+    "http://127.0.0.1:5174",
     "http://localhost:4173",
     "http://127.0.0.1:4173",
+    "http://localhost:4174",
+    "http://127.0.0.1:4174",
     "https://cyberghost-ai.vercel.app",
 ]
-
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
@@ -32,3 +40,44 @@ def health_check():
         "status": "success",
         "message": "CyberGhost AI Backend is running",
     }
+
+
+class PhishingAnalyzeRequest(BaseModel):
+    url: str = Field(..., min_length=1, max_length=2048)
+
+
+class UrlCheckSignal(BaseModel):
+    label: str
+    status: Literal["pass", "warn", "fail"]
+    detail: str
+
+
+class PhishingAnalyzeResponse(BaseModel):
+    id: str
+    url: str
+    score: int
+    verdict: Literal["Safe", "Suspicious", "High Risk"]
+    risk: Literal["safe", "low", "medium", "high", "critical"]
+    scannedAt: str
+    domainAgeDays: int | None = None
+    registrar: str
+    redirects: int | None = None
+    hasSsl: bool
+    sslIssuer: str | None = None
+    sslValidUntil: str | None = None
+    dnsResolved: bool
+    signals: list[UrlCheckSignal]
+
+
+@app.post("/api/phishing/analyze", response_model=PhishingAnalyzeResponse)
+def analyze_phishing(payload: PhishingAnalyzeRequest):
+    """Run real lexical, DNS, SSL, and SSRF-safe HTTP redirect checks on a URL."""
+    try:
+        return analyze_phishing_url(payload.url)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to complete phishing analysis right now.",
+        ) from exc

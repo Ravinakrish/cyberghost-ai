@@ -11,8 +11,8 @@ import { Card, CardHeader } from '../components/common/Card';
 import { RiskBadge } from '../components/common/RiskBadge';
 import { ScoreGauge } from '../components/common/ScoreGauge';
 import { INITIAL_PHISHING_HISTORY, PHISHING_PRESETS } from '../data/phishingData';
+import { analyzePhishingUrl } from '../services/api';
 import { PhishingScanResult } from '../types/threat';
-import { analyzeUrlMock } from '../utils/mockAnalyzers';
 
 export function PhishingPage() {
   const [urlInput, setUrlInput] = useState(PHISHING_PRESETS[0].url);
@@ -24,13 +24,34 @@ export function PhishingPage() {
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [verdictFilter, setVerdictFilter] = useState<'All' | PhishingScanResult['verdict']>('All');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  const runAnalysis = async (targetUrl: string) => {
+    const trimmed = targetUrl.trim();
+    if (!trimmed || isAnalyzing) return;
+
+    setIsAnalyzing(true);
+    setScanError(null);
+
+    try {
+      const result = await analyzePhishingUrl(trimmed);
+      setActiveResult(result);
+      setHistory((prev) => [result, ...prev]);
+    } catch (err) {
+      setScanError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to analyze URL right now. Please check backend connection.'
+      );
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
 
   const handleAnalyze = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!urlInput.trim()) return;
-    const result = analyzeUrlMock(urlInput);
-    setActiveResult(result);
-    setHistory((prev) => [result, ...prev]);
+    void runAnalysis(urlInput);
   };
 
   const filteredHistory = useMemo(() => {
@@ -47,7 +68,7 @@ export function PhishingPage() {
       <Card>
         <CardHeader
           title="Interactive URL Scanner"
-          subtitle="Paste any link to run client-side simulated phishing heuristics (no network requests)"
+          subtitle="Paste any link to run real backend security checks (DNS, SSL, redirects & heuristics)"
         />
         <form onSubmit={handleAnalyze} className="scanner-form-row">
           <div className="scanner-input-wrap">
@@ -59,13 +80,31 @@ export function PhishingPage() {
               onChange={(e) => setUrlInput(e.target.value)}
               placeholder="https://example-login-verify.xyz/account"
               aria-label="URL to analyze"
+              disabled={isAnalyzing}
             />
           </div>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary" disabled={isAnalyzing}>
             <Search size={16} />
-            Analyze URL
+            {isAnalyzing ? 'Analyzing...' : 'Analyze URL'}
           </button>
         </form>
+
+        {scanError && (
+          <div
+            className="advice-callout"
+            role="alert"
+            style={{
+              marginTop: 14,
+              borderColor: 'rgba(239, 68, 68, 0.35)',
+              background: 'rgba(239, 68, 68, 0.1)',
+            }}
+          >
+            <XCircle size={18} style={{ color: '#ef4444', flexShrink: 0 }} />
+            <div>
+              <strong>Scan Failed:</strong> {scanError}
+            </div>
+          </div>
+        )}
 
         <div className="chip-group" style={{ marginTop: 14 }}>
           <span className="text-subtle" style={{ fontSize: '0.78rem' }}>
@@ -76,10 +115,10 @@ export function PhishingPage() {
               key={preset.label}
               type="button"
               className="chip"
+              disabled={isAnalyzing}
               onClick={() => {
                 setUrlInput(preset.url);
-                const result = analyzeUrlMock(preset.url);
-                setActiveResult(result);
+                void runAnalysis(preset.url);
               }}
             >
               {preset.label}
@@ -92,8 +131,8 @@ export function PhishingPage() {
       <div className="result-grid">
         <Card>
           <CardHeader
-            title="Scan Verdict & Heuristic Signals"
-            subtitle="Simulated scoring breakdown for the selected URL"
+            title="Scan Verdict & Security Signals"
+            subtitle="Live risk scoring breakdown for the selected URL"
             action={<RiskBadge risk={activeResult.risk} label={activeResult.verdict} />}
           />
 
@@ -151,13 +190,19 @@ export function PhishingPage() {
 
         <Card>
           <CardHeader
-            title="Simulated Domain Metadata"
-            subtitle="Mock WHOIS & routing attributes for demo preview"
+            title="Domain, DNS & SSL Metadata"
+            subtitle="Real network inspection attributes (unavailable checks marked clearly)"
           />
           <div className="meta-grid" style={{ marginBottom: 18 }}>
             <div className="meta-tile">
-              <span>Domain Age</span>
-              <strong>{activeResult.domainAgeDays} days</strong>
+              <span>DNS Status</span>
+              <strong>
+                {activeResult.dnsResolved === undefined
+                  ? 'Sample Entry'
+                  : activeResult.dnsResolved
+                    ? 'Resolved'
+                    : 'Unresolved / Blocked'}
+              </strong>
             </div>
             <div className="meta-tile">
               <span>Transport Security</span>
@@ -165,16 +210,20 @@ export function PhishingPage() {
             </div>
             <div className="meta-tile">
               <span>Redirect Hops</span>
-              <strong>{activeResult.redirects}</strong>
-            </div>
-            <div className="meta-tile">
-              <span>Risk Tier</span>
-              <strong style={{ textTransform: 'capitalize' }}>
-                {activeResult.risk}
+              <strong>
+                {activeResult.redirects !== null ? activeResult.redirects : 'Unavailable'}
               </strong>
             </div>
+            <div className="meta-tile">
+              <span>SSL Valid Until</span>
+              <strong>{activeResult.sslValidUntil ?? 'Unavailable'}</strong>
+            </div>
             <div className="meta-tile" style={{ gridColumn: '1 / -1' }}>
-              <span>Registrar (Sample)</span>
+              <span>SSL Issuer</span>
+              <strong>{activeResult.sslIssuer ?? 'Unavailable'}</strong>
+            </div>
+            <div className="meta-tile" style={{ gridColumn: '1 / -1' }}>
+              <span>Registrar</span>
               <strong>{activeResult.registrar}</strong>
             </div>
           </div>
@@ -250,7 +299,9 @@ export function PhishingPage() {
                   </td>
                   <td className="mono">{item.score}/100</td>
                   <td className="text-muted">{item.hasSsl ? 'HTTPS' : 'HTTP'}</td>
-                  <td className="text-muted">{item.domainAgeDays}d</td>
+                  <td className="text-muted">
+                    {item.domainAgeDays !== null ? `${item.domainAgeDays}d` : 'N/A'}
+                  </td>
                   <td className="text-muted">{item.scannedAt}</td>
                 </tr>
               ))}
